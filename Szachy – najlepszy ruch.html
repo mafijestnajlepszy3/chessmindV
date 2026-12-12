@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Szachy – najlepszy ruch</title>
+<meta name="claude:search" content="Strona szachowa: ustawiasz własną pozycję na szachownicy, klikasz Check i dostajesz najlepszy ruch z wyjaśnieniem. Można wybrać motyw planszy, styl figur i poziom Elo, by zobaczyć ruch typowy dla gracza o danym rankingu. Podobna do analizy szachowej z silnikiem.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{--bg:#f4f1ec;--card:#fff;--tx:#222;--mut:#666;--ac:#2f7d4f;--bd:#d8d2c8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1c1e;--card:#26282b;--tx:#eee;--mut:#9aa;--ac:#4cb37a;--bd:#3a3d41}}
+:root[data-theme="dark"]{--bg:#1b1c1e;--card:#26282b;--tx:#eee;--mut:#9aa;--ac:#4cb37a;--bd:#3a3d41}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:12px}
+h1{font-size:1.3rem;margin:0 0 10px}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;max-width:1000px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.left{flex:0 0 auto}
+.right{flex:1 1 280px;min-width:260px;display:flex;flex-direction:column;gap:12px}
+#board{--s:min(11vw,64px);display:grid;grid-template-columns:repeat(8,var(--s));grid-template-rows:repeat(8,var(--s));position:relative;border:3px solid #333;border-radius:4px;user-select:none;touch-action:none}
+.sq{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.82);line-height:1;cursor:pointer;position:relative;background:var(--l)}
+.sq.d{background:var(--d)}
+.sq.hl::after{content:"";position:absolute;inset:0;background:rgba(255,220,0,.45)}
+.sq small{position:absolute;left:2px;top:1px;font-size:11px;font-weight:600;opacity:.8;color:#000;text-shadow:0 0 3px #fffa;font-family:system-ui;z-index:2}.sq small.fl{left:auto;top:auto;right:3px;bottom:1px}
+.p{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",sans-serif;position:relative;z-index:1;pointer-events:none}
+.p.w{color:var(--wp);text-shadow:1px 0 var(--wo),-1px 0 var(--wo),0 1px var(--wo),0 -1px var(--wo)}
+.p.b{color:var(--bp);text-shadow:1px 0 var(--bo),-1px 0 var(--bo),0 1px var(--bo),0 -1px var(--bo)}
+#arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.bdg{position:absolute;right:1px;top:1px;z-index:4;min-width:20px;height:20px;border-radius:10px;color:#fff;font:700 11px/20px system-ui,sans-serif;text-align:center;padding:0 3px;box-sizing:border-box;box-shadow:0 1px 2px #0006;pointer-events:none}.chip{display:inline-block;min-width:26px;padding:0 6px;border-radius:12px;color:#fff;font:700 .85rem/24px system-ui,sans-serif;text-align:center;vertical-align:middle;margin:0 6px}.cn{font-size:.9rem;font-weight:400;color:var(--mut)}
+.mvl{line-height:2;margin:.5rem 0}.mvr{cursor:pointer;padding:2px 3px;border-radius:4px;white-space:nowrap}.mvr:hover{background:var(--bd)}.chip.s{min-width:16px;font-size:.65rem;line-height:16px;padding:0 4px;margin:0 2px}.at{border-collapse:collapse;font-size:.85rem;width:100%}.at td,.at th{padding:2px 6px;text-align:center}.at td:first-child{text-align:left}
+.pal{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.pal button{width:44px;height:44px;font-size:28px;padding:0;border:2px solid var(--bd);border-radius:8px;background:var(--l,#ddd);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pal button.sel{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+label{font-size:.85rem;color:var(--mut)}
+select,input[type=text],button.b{font:inherit;padding:6px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
+button.b{cursor:pointer}
+button.go{background:var(--ac);color:#fff;border:0;font-weight:700;font-size:1.05rem;padding:10px 24px}
+input[type=text]{width:100%;box-sizing:border-box;font-size:.8rem}
+#res h3{margin:.2rem 0}
+#res ul{margin:.4rem 0 .8rem 1.1rem;padding:0}
+.mv{font-size:1.4rem;font-weight:700;color:var(--ac)}
+.err{color:#c0392b}
+.mut{color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<h1>♞ Szachy – sprawdź najlepszy ruch</h1>
+<div class="wrap">
+ <div class="left card">
+  <div id="board"></div>
+  <div class="row"><button class="b" id="flip2">⟳ Obróć planszę (F)</button><label><input type="checkbox" id="auto"> auto: strona na ruchu u dołu</label></div>
+  <div class="pal" id="pal"></div>
+  <div class="mut" style="margin-top:6px">Wybierz figurę i klikaj pola (ponowne kliknięcie usuwa). Figury możesz też przeciągać; upuszczenie poza planszą usuwa figurę.</div>
+ </div>
+ <div class="right">
+  <div class="card">
+   <div class="row"><label>Plansza <select id="theme"></select></label><label>Figury <select id="pstyle"></select></label></div>
+   <div class="row"><label>Na ruchu: <select id="turn"><option value="w">białe</option><option value="b">czarne</option></select></label>
+    <button class="b" id="start">Pozycja startowa</button><button class="b" id="clear">Wyczyść</button><button class="b" id="flip">Obróć</button></div>
+   <div class="row"><label>Tryb: <select id="mode"><option value="best">Najlepszy ruch</option><option value="elo">Ruch gracza o danym Elo</option></select></label></div>
+   <div class="row" id="eloRow" style="display:none"><label style="flex:1 1 100%">Poziom gracza: <b id="eloV">1000</b> Elo<br><input type="range" id="elo" min="400" max="2400" step="100" value="1000" style="width:100%"></label></div>
+   <div class="row"><label><input type="checkbox" id="play"> Tryb gry: przeciągaj legalne ruchy, a ocenię je jak na chess.com</label></div>
+   <div class="row"><label><input type="checkbox" id="bot"> Bot odpowiada na moje ruchy na poziomie Elo z suwaka (wymaga trybu gry)</label></div>
+   <div class="row"><button class="b" id="endg" style="display:none">Zakończ partię</button><button class="b" id="anal" style="display:none">Analiza partii</button></div>
+   <input type="text" id="fen" placeholder="FEN (opcjonalnie wklej i naciśnij Enter)">
+   <div class="row"><button class="b go" id="check">Check</button><span id="busy" class="mut"></span></div>
+  </div>
+  <div class="card" id="res"><span class="mut">Ustaw pozycję i kliknij Check.</span></div>
+ </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const THEMES={"Zielona":["#eeeed2","#769656"],"Drewniana":["#f0d9b5","#b58863"],"Niebieska":["#dee3e6","#8ca2ad"],"Szara":["#e6e6e6","#8a8a8a"],"Fioletowa":["#efe6f7","#8e6bb0"]};
+const PSTYLES={"Klasyczne":["#fff","#000","#222","#000"],"Złote":["#ffd75e","#4a3200","#3b2a14","#ffd75e"],"Neonowe":["#7ffcff","#005a66","#ff6bf0","#400040"],"Retro":["#f6e7c8","#4a2c0a","#6b2d0d","#f6e7c8"]};
+const G={P:"♙",N:"♘",B:"♗",R:"♖",Q:"♕",K:"♔"},GB={P:"♟",N:"♞",B:"♝",R:"♜",Q:"♛",K:"♚"};
+const glyph=(c)=>{const u=c.toUpperCase();return (c===u?GB[u]:GB[u])+"\uFE0E"};
+const NAME={p:"pionka",n:"skoczka",b:"gońca",r:"wieżę",q:"hetmana",k:"króla"};
+const NOM={p:"pionek",n:"skoczek",b:"goniec",r:"wieża",q:"hetman",k:"król"};
+let B=Array(64).fill(""),tool="P",flip=false,hl=[],arrows=[],badges=[],dragMoved=0,hist=[],ended=false,AN=[];
+const START="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+function setFen(f){const p=f.trim().split(/\s+/);B=Array(64).fill("");const rows=p[0].split("/");if(rows.length!=8)return false;
+ for(let i=0;i<8;i++){let x=0;for(const ch of rows[i]){if(/\d/.test(ch))x+=+ch;else{if(x>7)return false;B[(7-i)*8+x]=ch;x++}}}
+ if(p[1]=="w"||p[1]=="b")$("#turn").value=p[1];return true}
+function castle(){let c="";if(B[4]=="K"){if(B[7]=="R")c+="K";if(B[0]=="R")c+="Q"}if(B[60]=="k"){if(B[63]=="r")c+="k";if(B[56]=="r")c+="q"}return c||"-"}
+function toFen(){let s="";for(let r=7;r>=0;r--){let e=0;for(let f=0;f<8;f++){const c=B[r*8+f];if(!c)e++;else{if(e)s+=e;e=0;s+=c}}if(e)s+=e;if(r)s+="/"}
+ return s+" "+$("#turn").value+" "+castle()+" - 0 1"}
+const sqName=i=>"abcdefgh"[i%8]+(1+(i>>3));
+const sqIdx=n=>(n.charCodeAt(1)-49)*8+n.charCodeAt(0)-97;
+function draw(){const b=$("#board");b.innerHTML="";if($("#auto")&&$("#auto").checked)flip=$("#turn").value=="b";
+ for(let row=0;row<8;row++)for(let col=0;col<8;col++){const f=flip?7-col:col,r=flip?row:7-row,i=r*8+f;
+  const d=document.createElement("div");d.className="sq"+((f+r)%2==0?"":" d")+(hl.includes(i)?" hl":"");d.dataset.i=i;
+  if(col==0)d.innerHTML+=`<small>${r+1}</small>`;if(row==7)d.innerHTML+=`<small class="fl">${"abcdefgh"[f]}</small>`;
+  if(B[i]){const c=B[i],w=c===c.toUpperCase();d.innerHTML+=`<span class="p ${w?"w":"b"}">${glyph(c)}</span>`}
+  for(const k of badges)if(k.i==i)d.innerHTML+=`<span class="bdg" style="background:${k.c}">${k.sym}</span>`;
+  d.onclick=()=>{if(Date.now()-dragMoved>300)place(i)};d.onpointerdown=e=>{if(B[i]&&!e.button)startDrag(e,i)};d.oncontextmenu=e=>{e.preventDefault();B[i]="";newGame();clearRes();draw()};b.appendChild(d)}
+ const W=b.clientWidth,H=b.clientHeight;b.insertAdjacentHTML("beforeend",`<svg id="arrow" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px">${arrows.map(a=>arrowSvg(a[0],a[1],a[2],b)).join("")}</svg>`);
+ const l=$("#theme").value,ps=PSTYLES[$("#pstyle").value];const st=b.style;st.setProperty("--l",THEMES[l][0]);st.setProperty("--d",THEMES[l][1]);
+ st.setProperty("--wp",ps[0]);st.setProperty("--wo",ps[1]);st.setProperty("--bp",ps[2]);st.setProperty("--bo",ps[3]);
+ document.querySelectorAll(".pal button").forEach(x=>{x.style.setProperty("--l",THEMES[l][1]);x.style.color=x.dataset.t=="x"?"":(x.dataset.t===x.dataset.t.toUpperCase()?ps[0]:ps[2])})}
+function place(i){const rm=B[i]===tool||tool=="x";if(!rm&&(tool=="K"||tool=="k"))B=B.map(c=>c===tool?"":c);B[i]=rm?"":tool;newGame();clearRes();draw()}
+function clearRes(){hl=[];arrows=[];badges=[];$("#fen").value=toFen()}
+function buildPal(){const p=$("#pal");p.innerHTML="";for(const c of "KQRBNPkqrbnp"){const bt=document.createElement("button");bt.dataset.t=c;bt.innerHTML=`<span class="p ${c===c.toUpperCase()?"w":"b"}">${glyph(c)}</span>`;
+  bt.onclick=()=>{tool=c;mark()};p.appendChild(bt)}
+ const x=document.createElement("button");x.dataset.t="x";x.textContent="🗑";x.onclick=()=>{tool="x";mark()};p.appendChild(x);mark()}
+function mark(){document.querySelectorAll(".pal button").forEach(b=>b.classList.toggle("sel",b.dataset.t==tool))}
+/* ---------- silnik ---------- */
+const V={p:100,n:320,b:330,r:500,q:900,k:0};
+let deadline=Infinity,nodes=0,noQ=false;
+function evalPos(g){const bd=g.board();let s=0,mat=0;
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++){const x=bd[r][f];if(x&&x.type!="k")mat+=V[x.type]}
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++){const x=bd[r][f];if(!x)continue;const w=x.color=="w",rk=w?7-r:r;
+  const cen=(3.5-Math.abs(f-3.5))+(3.5-Math.abs(r-3.5));let v=V[x.type];
+  if(x.type=="p")v+=rk*rk*2+(f>1&&f<6?cen*2:0);
+  else if(x.type=="n")v+=cen*9-(rk==0?12:0);
+  else if(x.type=="b")v+=cen*5-(rk==0?10:0);
+  else if(x.type=="r")v+=rk==6?15:0;
+  else if(x.type=="q")v+=cen*2;
+  else v+=mat<1600?cen*8:-rk*12+(f<3||f>5?8:0);
+  s+=w?v:-v}
+ return g.turn()=="w"?s:-s}
+const mvv=m=>(m.captured?1000+10*V[m.captured]-V[m.piece]/10:0)+(m.promotion?800:0)+(m.san.indexOf("+")>0?60:0);
+const order=ms=>ms.sort((a,b)=>mvv(b)-mvv(a));
+function q(g,a,b,d){if(g.in_check()&&!g.moves().length)return-30000;const s=evalPos(g);if(s>=b)return b;if(s>a)a=s;if(d>=3)return a;
+ for(const m of order(g.moves({verbose:true}).filter(m=>m.captured))){g.move(m);const v=-q(g,-b,-a,d+1);g.undo();if(v>=b)return b;if(v>a)a=v}return a}
+function nm(g,d,a,b){if(((++nodes)&127)==0&&Date.now()>deadline)throw"T";if(d<=0)return noQ?evalPos(g):q(g,a,b,0);
+ const ms=g.moves({verbose:true});if(!ms.length)return g.in_check()?-30000-d:0;
+ for(const m of order(ms)){g.move(m);const v=-nm(g,d-1,-b,-a);g.undo();if(v>=b)return b;if(v>a)a=v}return a}
+function bestMove(fen,ms){const g=new Chess(fen);deadline=Date.now()+ms;let root=order(g.moves({verbose:true})),res=null;
+ for(let d=1;d<=8;d++){try{let a=-1e9,cur=null;for(const m of root){g.move(m);const v=-nm(g,d-1,-1e9,-a);g.undo();if(v>a){a=v;cur=m}}
+   res={m:cur,score:a,depth:d};root=[cur,...root.filter(x=>x!==cur)];if(Math.abs(a)>29000)break}catch(e){if(e!=="T")throw e;break}}
+ return res}
+function scoresAt(g,root,d){return root.map(m=>{g.move(m);const v=-nm(g,d-1,-1e9,1e9);g.undo();return{m,s:v}})}
+const gauss=(r=Math.random)=>Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(2*Math.PI*r());
+function tableFor(fen,maxD,ms){const T=[],sa=d=>{const g=new Chess(fen);return scoresAt(g,g.moves({verbose:true}),d)};deadline=Infinity;T[1]=sa(1);
+ for(let d=2;d<=maxD;d++){deadline=Date.now()+ms;try{T[d]=sa(d)}catch(e){if(e!=="T")throw e;break}}return T}
+function eloPick(T,elo,r){const d=elo<1300?1:elo<1700?2:3,sc=T[Math.min(d,T.length-1)],tau=Math.max(6,(2400-elo)*0.085),pb=Math.max(0,(1500-elo)/1500)*0.25,cl=v=>Math.max(-1500,Math.min(1500,v));
+ if(r()<pb)return sc[Math.floor(r()*sc.length)].m;
+ const mx=Math.max(...sc.map(x=>cl(x.s))),w=sc.map(x=>Math.exp((cl(x.s)-mx)/tau)),tot=w.reduce((p,c)=>p+c,0);let t=r()*tot;
+ for(let i=0;i<sc.length;i++){t-=w[i];if(t<=0)return sc[i].m}return sc[sc.length-1].m}
+function naiveTable(fen){noQ=true;try{deadline=Infinity;const g=new Chess(fen);return[null,scoresAt(g,g.moves({verbose:true}),1)]}finally{noQ=false}}
+function botMove(){const fen=toFen(),res=$("#res");if(validate(fen)||ended)return;const g=new Chess(fen);
+ if(g.game_over()){res.innerHTML+=`<div class="mut">${g.in_checkmate()?"Mat – partia zakończona.":"Remis – partia zakończona."}</div>`;return}
+ const elo=+$("#elo").value;$("#busy").textContent="Bot myśli…";
+ setTimeout(()=>{try{const T=elo<900?naiveTable(fen):tableFor(fen,3,1200),m=eloPick(T,elo,mkRnd(fen+elo)),mv=g.move({from:m.from,to:m.to,promotion:m.promotion});
+  hist.push({fen,san:mv.san,from:mv.from,to:mv.to,promotion:mv.promotion,by:fen.split(" ")[1],after:g.fen()});if(g.game_over())ended=true;setFen(g.fen());clearRes();hl=[sqIdx(mv.from),sqIdx(mv.to)];draw();syncGame();
+  res.innerHTML+=`<div>Bot (~${elo} Elo): <b>${mv.san}</b></div>`+(g.game_over()?`<div class="mut">${g.in_checkmate()?"Mat – partia zakończona.":"Remis – partia zakończona."}</div>`:"")}catch(e){res.innerHTML+=`<span class="err">${e}</span>`}
+  $("#busy").textContent=""},30)}
+/* ---------- oceny ruchów ---------- */
+const LB={bril:{sym:"!!",name:"Genialny",c:"#1baca6"},great:{sym:"!",name:"Świetny",c:"#5c8bb0"},book:{sym:"📖",name:"Książkowy",c:"#a88865"},best:{sym:"★",name:"Najlepszy",c:"#81b64c"},good:{sym:"✓",name:"Dobry",c:"#95b776"},inac:{sym:"?!",name:"Niedokładność",c:"#e0b030"},mis:{sym:"?",name:"Błąd",c:"#e58f2a"},blun:{sym:"??",name:"Wielki błąd",c:"#ca3431"}};
+const chip=l=>`<span class="chip" style="background:${l.c}">${l.sym}</span><span class="cn">${l.name}</span>`;
+function isSac(fen,m){const g=new Chess(fen),mv=g.move({from:m.from,to:m.to,promotion:m.promotion});if(!mv||g.in_checkmate())return false;return caps(g.fen()).some(c=>c.to==mv.to)&&V[mv.piece]-(V[mv.captured]||0)>=200}
+function label(fen,sc,m,bestS,isBest){if(isBook(fen,m))return LB.book;const x=sc.find(y=>y.m.from==m.from&&y.m.to==m.to&&y.m.promotion==m.promotion);if(!x)return LB.best;
+ const top=Math.max(...sc.map(y=>y.s)),loss=top-x.s,oth=Math.max(-1e9,...sc.filter(y=>y!==x).map(y=>y.s));
+ if(isBest||loss<=5){if(isSac(fen,m)&&x.s>=-100&&top<600)return LB.bril;if(sc.length>1&&x.s-oth>=150)return LB.great;return LB.best}
+ return loss<=30?LB.good:loss<=90?LB.inac:loss<=250?LB.mis:LB.blun}
+function arrowSvg(a,c,col,b){const q=i=>b.querySelector(`[data-i="${i}"]`),pt=i=>{const e=q(i);return[e.offsetLeft+e.offsetWidth/2,e.offsetTop+e.offsetHeight/2]},u=q(a).offsetWidth;
+ const S=pt(a),E=pt(c),dx=Math.round((E[0]-S[0])/u),dy=Math.round((E[1]-S[1])/u);let C=S;
+ if(Math.abs(dx)*Math.abs(dy)==2)C=Math.abs(dx)>Math.abs(dy)?[E[0],S[1]]:[S[0],E[1]];
+ const ux=E[0]-C[0],uy=E[1]-C[1],L=Math.hypot(ux,uy),nx=ux/L,ny=uy/L,hw=.22*u,P=[E[0]-nx*.4*u,E[1]-ny*.4*u];
+ return `<g opacity=".85"><path d="M${S[0]} ${S[1]}L${C[0]} ${C[1]}L${P[0]} ${P[1]}" fill="none" stroke="${col}" stroke-width="${.15*u}" stroke-linecap="round" stroke-linejoin="round"/><path fill="${col}" d="M${E[0]} ${E[1]}L${P[0]-ny*hw} ${P[1]+nx*hw}L${P[0]+ny*hw} ${P[1]-nx*hw}Z"/></g>`}
+/* ---------- przeciąganie ---------- */
+function startDrag(e,i){const sx=e.clientX,sy=e.clientY,src=e.currentTarget,pc=src.querySelector(".p");let gh=null;
+ const mv=ev=>{if(!gh&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>6){gh=pc.cloneNode(true);const r=src.getBoundingClientRect();
+  Object.assign(gh.style,{position:"fixed",zIndex:9,width:r.width+"px",height:r.height+"px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:getComputedStyle(src).fontSize});$("#board").appendChild(gh);pc.style.opacity=.25}
+  if(gh){gh.style.left=ev.clientX-gh.offsetWidth/2+"px";gh.style.top=ev.clientY-gh.offsetHeight/2+"px"}};
+ const up=ev=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);if(!gh)return;dragMoved=Date.now();gh.remove();
+  const t=document.elementFromPoint(ev.clientX,ev.clientY),s=t&&t.closest(".sq");drop(i,s?+s.dataset.i:null)};
+ addEventListener("pointermove",mv);addEventListener("pointerup",up)}
+function drop(a,b){if($("#play").checked)return playMove(a,b);if(b===null)B[a]="";else if(b!=a){B[b]=B[a];B[a]=""}newGame();clearRes();draw()}
+function playMove(a,b){draw();if(b===null||b==a)return;if(ended){$("#res").innerHTML="Partia jest zakończona – kliknij <b>Analiza partii</b> albo zacznij od nowa.";return}const fen=toFen(),err=validate(fen),res=$("#res");
+ if(err){res.innerHTML=`<span class="err">${err}</span>`;return}
+ const o={from:sqName(a),to:sqName(b)};if(/p/i.test(B[a])&&(b>>3==7||b>>3==0))o.promotion="q";
+ const g=new Chess(fen),mv=g.move(o);if(!mv){res.innerHTML=`<span class="err">To nie jest legalny ruch.</span>`;return}
+ hist.push({fen,san:mv.san,from:mv.from,to:mv.to,promotion:mv.promotion,by:fen.split(" ")[1],after:g.fen()});if(g.game_over())ended=true;syncGame();
+ const mo={from:mv.from,to:mv.to,promotion:mv.promotion},bk=isBook(fen,mo),T=bk?null:tableFor(fen,3,1200),lb=bk?LB.book:label(fen,T[T.length-1],mo,0,false),bm=bk?null:bestMove(fen,1000);
+ setFen(g.fen());clearRes();hl=[a,b];badges=[{i:b,...lb}];draw();
+ res.innerHTML=`<h3>Twój ruch</h3><div class="mv">${mv.san}${chip(lb)}</div>`+(!bm||bm.m.from==mv.from&&bm.m.to==mv.to?"":`<div class="mut">Silnik woli: <b>${explain(fen,bm.m,0).san}</b></div>`);if($("#bot").checked)setTimeout(botMove,350)}
+/* ---------- wyjaśnienia ---------- */
+const flipFen=f=>{const p=f.split(" ");p[1]=p[1]=="w"?"b":"w";p[3]="-";return p.join(" ")};
+const caps=f=>{const g=new Chess(f);return g.moves({verbose:true}).filter(m=>m.captured&&m.captured!="k")};
+function explain(fen,m,score){const out=[],g=new Chess(fen),mover=g.turn();const before=caps(flipFen(fen));const was=before.some(c=>c.to==m.from);
+ const mv=g.move({from:m.from,to:m.to,promotion:m.promotion});const after=g.fen();
+ if(g.in_checkmate())out.push("<b>Daje mata</b> – to kończy partię.");
+ else if(g.in_check())out.push("Daje szacha i zmusza przeciwnika do reakcji.");
+ if(mv.captured){const rec=caps(after).some(c=>c.to==mv.to);
+  out.push(!rec?`Zbija ${NAME[mv.captured]} i nic nie ryzykuje – to figura bez ochrony.`:V[mv.captured]>=V[mv.piece]?`Zbija ${NAME[mv.captured]} – nawet po odbiciu to korzystna wymiana.`:`Wymienia ${NAME[mv.piece]} za ${NAME[mv.captured]} – upraszcza pozycję i utrzymuje przewagę.`)}
+ if(mv.promotion)out.push("Promuje pionka – ogromna zmiana wartości materiału.");
+ if(/[kq]/.test(mv.flags)&&mv.piece=="k")out.push("Roszada: chroni króla i uaktywnia wieżę.");
+ if(was&&!mv.captured&&mv.piece!="k")out.push(`Ratuje ${NAME[mv.piece]} przed zbiciem.`);
+ else if(was&&mv.piece=="k")out.push("Król ucieka spod ataku.");
+ const home={n:[1,6,57,62],b:[2,5,58,61]};if(home[mv.piece]&&home[mv.piece].includes(sqIdx(mv.from)))out.push(`Rozwija ${NAME[mv.piece]} – aktywuje figurę, której miejsce nie jest na linii podstawowej.`);
+ if(["d4","e4","d5","e5"].includes(mv.to)&&"pnb".includes(mv.piece))out.push("Zajmuje lub kontroluje centrum, co daje więcej miejsca dla figur.");
+ const th=caps(flipFen(after)).filter(c=>!c.captured||c.captured!="k").filter(c=>V[c.captured]>V[c.piece]||V[c.captured]>=300);
+ const names=[...new Set(th.map(c=>NOM[c.captured]))];
+ if(!g.in_checkmate()){if(th.length&&names.length>1)out.push(`Podwójny atak: grozi jednocześnie zbiciem: ${names.join(", ")}.`);else if(names.length)out.push(`Grozi zbiciem: ${names[0]}.`)}
+ if(!out.length)out.push("Poprawia ustawienie figur i nie pozwala przeciwnikowi na nic niebezpiecznego.");
+ return{san:mv.san,why:out}}
+function fmt(s,turn){if(Math.abs(s)>29000)return"mat";const w=turn=="w"?s:-s;return(w>0?"+":"")+(w/100).toFixed(1)}
+/* ---------- check ---------- */
+function validate(fen){const wk=B.filter(c=>c=="K").length,bk=B.filter(c=>c=="k").length;
+ if(wk!=1||bk!=1)return"Na planszy musi być dokładnie jeden biały i jeden czarny król.";
+ for(let f=0;f<8;f++)if(/[Pp]/.test(B[f]+B[56+f]))return"Pionki nie mogą stać na 1. i 8. linii.";
+ if(!Chess().validate_fen&&0)return"";
+ const v=new Chess().validate_fen(fen);if(!v.valid)return"Nieprawidłowa pozycja: "+v.error;
+ const t=new Chess(flipFen(fen));if(t.in_check())return"Strona, która nie jest na ruchu, nie może być w szachu.";
+ return""}
+$("#check").onclick=()=>{const fen=toFen(),res=$("#res"),err=validate(fen);
+ if(err){res.innerHTML=`<span class="err">${err}</span>`;return}
+ const g=new Chess(fen);if(g.game_over()){res.innerHTML=g.in_checkmate()?"Pozycja to już <b>mat</b>.":"Pozycja to remis (pat lub brak materiału) – brak ruchów do analizy.";return}
+ const mode=$("#mode").value,elo=+$("#elo").value,turn=g.turn(),bk=BOOK[keyOf(fen)];
+ $("#busy").textContent="Liczę…";$("#check").disabled=true;
+ const done=()=>{$("#busy").textContent="";$("#check").disabled=false},
+ show=(m,ex,lb,title)=>{const i=[sqIdx(m.from),sqIdx(m.to)];hl=i;arrows=[[i[0],i[1],"#e8590c"]];badges=lb?[{i:i[1],...lb}]:[];
+  res.innerHTML=`<h3>${title}</h3><div class="mv">${ex.san}${lb?chip(lb):""} <span class="cn">${m.from} → ${m.to}</span></div>${ex.info||""}<b>Dlaczego?</b><ul>${ex.why.map(x=>`<li>${x}</li>`).join("")}</ul>${ex.extra||""}<div class="mut">Silnik jest prostą implementacją w przeglądarce – bywa słabszy od Stockfisha.</div>`;draw()};
+ setTimeout(()=>{try{let m,ex,lb=null;
+  if(mode=="best"){
+   if(bk){const sn=Object.keys(bk),mv=g.move(sn[0]);g.undo();m={from:mv.from,to:mv.to,promotion:mv.promotion};lb=LB.book;
+    ex={san:sn[0],why:[`Ruch z teorii debiutowej: ${bk[sn[0]]}. Gra go większość silnych graczy.`],extra:sn.length>1?`<div class="mut">Inne ruchy teoretyczne: ${sn.slice(1).join(", ")}</div>`:""}}
+   else{const b=bestMove(fen,1800);m=b.m;ex=explain(fen,m,b.score);ex.info=`<div class="mut">Ocena po ruchu: ${fmt(b.score,turn)} (głębokość ${b.depth}); + = przewaga białych</div>`}
+   show(m,ex,lb,"Najlepszy ruch");done();
+   if(!bk)setTimeout(()=>{try{const T=tableFor(fen,3,1500);show(m,ex,label(fen,T[T.length-1],m,0,true),"Najlepszy ruch")}catch(e){}},30)}
+  else{const T=tableFor(fen,3,1800),sc=T[T.length-1];m=eloPick(elo<900?naiveTable(fen):T,elo,mkRnd(fen+elo));ex=explain(fen,m,0);lb=label(fen,sc,m,0,false);
+   const tb=sc.reduce((a,x)=>x.s>a.s?x:a);ex.extra=tb.m.from==m.from&&tb.m.to==m.to?"":`<div class="mut">Silnik wybrałby: <b>${sanOf(fen,tb.m)}</b></div>`;
+   show(m,ex,lb,`Ruch gracza ~${elo} Elo`);done()}
+ }catch(e){res.innerHTML=`<span class="err">Błąd: ${e}</span>`;done()}},40)};
+/* ---------- debiuty (book) ---------- */
+const BL=[["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O","Partia hiszpańska"],["e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O","Partia włoska"],["e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7","Partia szkocka"],["e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5","Obrona berlińska"],["e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6","Obrona rosyjska (Petrow)"],["e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5","Obrona sycylijska (Najdorf)"],["e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6","Obrona sycylijska (smocza)"],["e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7","Obrona sycylijska (Taimanow)"],["e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7","Obrona francuska (Winawer)"],["e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6","Obrona francuska (Tarrasch)"],["e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7","Obrona Caro-Kann"],["e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6","Obrona skandynawska"],["e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O","Obrona Pirca"],["d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7","Gambit hetmański odrzucony"],["d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6","Gambit hetmański przyjęty"],["d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5","Obrona słowiańska"],["d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6","Obrona królewsko-indyjska"],["d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6","Obrona Nimzowitscha"],["d4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Be7 O-O O-O","Obrona hetmańsko-indyjska"],["d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 Nc6","System londyński"],["c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6","Partia angielska"],["Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5","Otwarcie Retiego"],["e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6","Gambit królewski"]],BOOK={},keyOf=f=>f.split(" ").slice(0,3).join(" ");
+for(const[ln,nm]of BL){const g=new Chess();for(const sn of ln.split(" ")){const k=keyOf(g.fen());if(!g.move(sn))break;(BOOK[k]=BOOK[k]||{});if(!BOOK[k][sn])BOOK[k][sn]=nm}}
+const sanOf=(fen,m)=>new Chess(fen).move({from:m.from,to:m.to,promotion:m.promotion}).san;
+const isBook=(fen,m)=>{const b=BOOK[keyOf(fen)];return !!b&&!!b[sanOf(fen,m)]};
+function mkRnd(t){let h=2166136261;for(const c of t){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return()=>{h+=0x6D2B79F5;let x=h;x=Math.imul(x^x>>>15,x|1);x^=x+Math.imul(x^x>>>7,x|61);return((x^x>>>14)>>>0)/4294967296}}
+/* ---------- partia i analiza ---------- */
+function newGame(){hist=[];ended=false;syncGame()}
+function syncGame(){$("#endg").style.display=hist.length&&!ended?"":"none";$("#anal").style.display=ended&&hist.length?"":"none"}
+$("#endg").onclick=()=>{ended=true;syncGame();$("#res").innerHTML=`Partia zakończona (${hist.length} półruchów). Kliknij <b>Analiza partii</b>.`};
+$("#anal").onclick=()=>analyze();
+const ORD=["bril","great","best","book","good","inac","mis","blun"];
+function analyze(){const res=$("#res"),out=[];let i=0;$("#anal").disabled=true;
+ const step=()=>{if(i>=hist.length){$("#anal").disabled=false;return report(out)}
+  res.innerHTML=`<h3>Analiza partii</h3><div class="mut">Liczę ruch ${i+1} z ${hist.length}…</div>`;
+  setTimeout(()=>{const h=hist[i];let lb=LB.good,loss=0,alt=null;
+   try{const mo={from:h.from,to:h.to,promotion:h.promotion};
+    if(isBook(h.fen,mo))lb=LB.book;
+    else{const T=tableFor(h.fen,2,600),sc=T[T.length-1];lb=label(h.fen,sc,mo,0,false);const top=sc.reduce((a,x)=>x.s>a.s?x:a),me=sc.find(y=>y.m.from==mo.from&&y.m.to==mo.to&&y.m.promotion==mo.promotion);
+     loss=me?top.s-me.s:0;if(loss>30)alt={from:top.m.from,to:top.m.to,san:sanOf(h.fen,top.m)}}}catch(e){}
+   out.push({h,lb,loss:Math.min(loss,1000),alt});i++;step()},15)};
+ step()}
+function report(out){AN=out;const tot={w:{},b:{}},acc={w:[],b:[]};
+ for(const o of out){const c=o.h.by,k=Object.keys(LB).find(k=>LB[k]===o.lb);tot[c][k]=(tot[c][k]||0)+1;acc[c].push(100*Math.exp(-o.loss/400))}
+ const av=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length)+"%":"–",first=out[0].h.by=="b"?1:0;
+ const rows=ORD.map(k=>`<tr><td>${chip(LB[k])}</td><td>${tot.w[k]||0}</td><td>${tot.b[k]||0}</td></tr>`).join("");
+ const mvs=out.map((o,k)=>{const n=Math.floor((k+first)/2)+1,pre=o.h.by=="w"?`${n}. `:(k==0?`${n}… `:"");return `${pre}<span class="mvr" onclick="gotoMove(${k})">${o.h.san}<span class="chip s" style="background:${o.lb.c}">${o.lb.sym}</span></span>`}).join(" ");
+ $("#res").innerHTML=`<h3>Analiza partii</h3><div class="mut">Dokładność: białe <b>${av(acc.w)}</b>, czarne <b>${av(acc.b)}</b>. Kliknij ruch, aby zobaczyć pozycję przed nim.</div><table class="at"><tr><th></th><th>Białe</th><th>Czarne</th></tr>${rows}</table><div class="mvl">${mvs}</div><div id="ainfo"></div>`}
+function gotoMove(k){const o=AN[k],h=o.h,f=sqIdx(h.from),t=sqIdx(h.to);setFen(h.fen);$("#fen").value=toFen();
+ hl=[f,t];badges=[{i:t,...o.lb}];arrows=[[f,t,"#1c7ed6"]];if(o.alt)arrows.push([sqIdx(o.alt.from),sqIdx(o.alt.to),"#e8590c"]);draw();
+ $("#ainfo").innerHTML=`<div>Zagrano: <b>${h.san}</b>${chip(o.lb)}</div>`+(o.alt?`<div>Lepszy ruch: <b>${o.alt.san}</b> (pomarańczowa strzałka), strata ok. ${(o.loss/100).toFixed(1)} piona.</div>`:"")}
+/* ---------- init ---------- */
+const syncElo=()=>{$("#eloRow").style.display=($("#mode").value=="elo"||$("#bot").checked)?"":"none"};$("#mode").onchange=$("#bot").onchange=syncElo;
+for(const k in THEMES)$("#theme").add(new Option(k,k));for(const k in PSTYLES)$("#pstyle").add(new Option(k,k));
+$("#theme").onchange=$("#pstyle").onchange=draw;
+$("#elo").oninput=e=>$("#eloV").textContent=e.target.value;
+$("#turn").onchange=()=>{clearRes();draw()};$("#auto").onchange=draw;
+$("#start").onclick=()=>{setFen(START);newGame();clearRes();draw()};
+$("#clear").onclick=()=>{B=Array(64).fill("");newGame();clearRes();draw()};
+$("#flip").onclick=()=>{flip=!flip;draw()};
+$("#fen").onkeydown=e=>{if(e.key=="Enter"){if(setFen(e.target.value)){newGame();hl=[];arrows=[];badges=[];draw()}else e.target.style.outline="2px solid #c0392b"}};
+$("#flip2").onclick=()=>{$("#auto").checked=false;flip=!flip;draw()};
+addEventListener("keydown",e=>{if((e.key=="f"||e.key=="F")&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){$("#auto").checked=false;flip=!flip;draw()}});
+setFen(START);buildPal();$("#fen").value=START;draw();
+</script>
+</body>
+</html>
