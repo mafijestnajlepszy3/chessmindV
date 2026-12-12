@@ -21,12 +21,13 @@ h1{font-size:1.3rem;margin:0 0 10px}
 .sq{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.82);line-height:1;cursor:pointer;position:relative;background:var(--l)}
 .sq.d{background:var(--d)}
 .sq.hl::after{content:"";position:absolute;inset:0;background:rgba(255,220,0,.45)}
-.sq small{position:absolute;left:2px;top:1px;font-size:10px;opacity:.7;color:#000;font-family:system-ui}
+.sq small{position:absolute;left:2px;top:1px;font-size:11px;font-weight:600;opacity:.8;color:#000;text-shadow:0 0 3px #fffa;font-family:system-ui;z-index:2}.sq small.fl{left:auto;top:auto;right:3px;bottom:1px}
 .p{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",sans-serif;position:relative;z-index:1;pointer-events:none}
 .p.w{color:var(--wp);text-shadow:1px 0 var(--wo),-1px 0 var(--wo),0 1px var(--wo),0 -1px var(--wo)}
 .p.b{color:var(--bp);text-shadow:1px 0 var(--bo),-1px 0 var(--bo),0 1px var(--bo),0 -1px var(--bo)}
 #arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .bdg{position:absolute;right:1px;top:1px;z-index:4;min-width:20px;height:20px;border-radius:10px;color:#fff;font:700 11px/20px system-ui,sans-serif;text-align:center;padding:0 3px;box-sizing:border-box;box-shadow:0 1px 2px #0006;pointer-events:none}.chip{display:inline-block;min-width:26px;padding:0 6px;border-radius:12px;color:#fff;font:700 .85rem/24px system-ui,sans-serif;text-align:center;vertical-align:middle;margin:0 6px}.cn{font-size:.9rem;font-weight:400;color:var(--mut)}
+.mvl{line-height:2;margin:.5rem 0}.mvr{cursor:pointer;padding:2px 3px;border-radius:4px;white-space:nowrap}.mvr:hover{background:var(--bd)}.chip.s{min-width:16px;font-size:.65rem;line-height:16px;padding:0 4px;margin:0 2px}.at{border-collapse:collapse;font-size:.85rem;width:100%}.at td,.at th{padding:2px 6px;text-align:center}.at td:first-child{text-align:left}
 .pal{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .pal button{width:44px;height:44px;font-size:28px;padding:0;border:2px solid var(--bd);border-radius:8px;background:var(--l,#ddd);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .pal button.sel{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
@@ -48,6 +49,7 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:.8rem}
 <div class="wrap">
  <div class="left card">
   <div id="board"></div>
+  <div class="row"><button class="b" id="flip2">⟳ Obróć planszę (F)</button><label><input type="checkbox" id="auto"> auto: strona na ruchu u dołu</label></div>
   <div class="pal" id="pal"></div>
   <div class="mut" style="margin-top:6px">Wybierz figurę i klikaj pola (ponowne kliknięcie usuwa). Figury możesz też przeciągać; upuszczenie poza planszą usuwa figurę.</div>
  </div>
@@ -59,6 +61,8 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:.8rem}
    <div class="row"><label>Tryb: <select id="mode"><option value="best">Najlepszy ruch</option><option value="elo">Ruch gracza o danym Elo</option></select></label></div>
    <div class="row" id="eloRow" style="display:none"><label style="flex:1 1 100%">Poziom gracza: <b id="eloV">1000</b> Elo<br><input type="range" id="elo" min="400" max="2400" step="100" value="1000" style="width:100%"></label></div>
    <div class="row"><label><input type="checkbox" id="play"> Tryb gry: przeciągaj legalne ruchy, a ocenię je jak na chess.com</label></div>
+   <div class="row"><label><input type="checkbox" id="bot"> Bot odpowiada na moje ruchy na poziomie Elo z suwaka (wymaga trybu gry)</label></div>
+   <div class="row"><button class="b" id="endg" style="display:none">Zakończ partię</button><button class="b" id="anal" style="display:none">Analiza partii</button></div>
    <input type="text" id="fen" placeholder="FEN (opcjonalnie wklej i naciśnij Enter)">
    <div class="row"><button class="b go" id="check">Check</button><span id="busy" class="mut"></span></div>
   </div>
@@ -73,7 +77,7 @@ const G={P:"♙",N:"♘",B:"♗",R:"♖",Q:"♕",K:"♔"},GB={P:"♟",N:"♞",B:
 const glyph=(c)=>{const u=c.toUpperCase();return (c===u?GB[u]:GB[u])+"\uFE0E"};
 const NAME={p:"pionka",n:"skoczka",b:"gońca",r:"wieżę",q:"hetmana",k:"króla"};
 const NOM={p:"pionek",n:"skoczek",b:"goniec",r:"wieża",q:"hetman",k:"król"};
-let B=Array(64).fill(""),tool="P",flip=false,hl=[],arrows=[],badges=[],dragMoved=0;
+let B=Array(64).fill(""),tool="P",flip=false,hl=[],arrows=[],badges=[],dragMoved=0,hist=[],ended=false,AN=[];
 const START="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 function setFen(f){const p=f.trim().split(/\s+/);B=Array(64).fill("");const rows=p[0].split("/");if(rows.length!=8)return false;
  for(let i=0;i<8;i++){let x=0;for(const ch of rows[i]){if(/\d/.test(ch))x+=+ch;else{if(x>7)return false;B[(7-i)*8+x]=ch;x++}}}
@@ -83,18 +87,18 @@ function toFen(){let s="";for(let r=7;r>=0;r--){let e=0;for(let f=0;f<8;f++){con
  return s+" "+$("#turn").value+" "+castle()+" - 0 1"}
 const sqName=i=>"abcdefgh"[i%8]+(1+(i>>3));
 const sqIdx=n=>(n.charCodeAt(1)-49)*8+n.charCodeAt(0)-97;
-function draw(){const b=$("#board");b.innerHTML="";
+function draw(){const b=$("#board");b.innerHTML="";if($("#auto")&&$("#auto").checked)flip=$("#turn").value=="b";
  for(let row=0;row<8;row++)for(let col=0;col<8;col++){const f=flip?7-col:col,r=flip?row:7-row,i=r*8+f;
   const d=document.createElement("div");d.className="sq"+((f+r)%2==0?"":" d")+(hl.includes(i)?" hl":"");d.dataset.i=i;
-  if(col==0)d.innerHTML+=`<small>${r+1}</small>`;
+  if(col==0)d.innerHTML+=`<small>${r+1}</small>`;if(row==7)d.innerHTML+=`<small class="fl">${"abcdefgh"[f]}</small>`;
   if(B[i]){const c=B[i],w=c===c.toUpperCase();d.innerHTML+=`<span class="p ${w?"w":"b"}">${glyph(c)}</span>`}
   for(const k of badges)if(k.i==i)d.innerHTML+=`<span class="bdg" style="background:${k.c}">${k.sym}</span>`;
-  d.onclick=()=>{if(Date.now()-dragMoved>300)place(i)};d.onpointerdown=e=>{if(B[i]&&!e.button)startDrag(e,i)};d.oncontextmenu=e=>{e.preventDefault();B[i]="";clearRes();draw()};b.appendChild(d)}
+  d.onclick=()=>{if(Date.now()-dragMoved>300)place(i)};d.onpointerdown=e=>{if(B[i]&&!e.button)startDrag(e,i)};d.oncontextmenu=e=>{e.preventDefault();B[i]="";newGame();clearRes();draw()};b.appendChild(d)}
  const W=b.clientWidth,H=b.clientHeight;b.insertAdjacentHTML("beforeend",`<svg id="arrow" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px">${arrows.map(a=>arrowSvg(a[0],a[1],a[2],b)).join("")}</svg>`);
  const l=$("#theme").value,ps=PSTYLES[$("#pstyle").value];const st=b.style;st.setProperty("--l",THEMES[l][0]);st.setProperty("--d",THEMES[l][1]);
  st.setProperty("--wp",ps[0]);st.setProperty("--wo",ps[1]);st.setProperty("--bp",ps[2]);st.setProperty("--bo",ps[3]);
  document.querySelectorAll(".pal button").forEach(x=>{x.style.setProperty("--l",THEMES[l][1]);x.style.color=x.dataset.t=="x"?"":(x.dataset.t===x.dataset.t.toUpperCase()?ps[0]:ps[2])})}
-function place(i){B[i]=(B[i]===tool||tool=="x")?"":tool;clearRes();draw()}
+function place(i){const rm=B[i]===tool||tool=="x";if(!rm&&(tool=="K"||tool=="k"))B=B.map(c=>c===tool?"":c);B[i]=rm?"":tool;newGame();clearRes();draw()}
 function clearRes(){hl=[];arrows=[];badges=[];$("#fen").value=toFen()}
 function buildPal(){const p=$("#pal");p.innerHTML="";for(const c of "KQRBNPkqrbnp"){const bt=document.createElement("button");bt.dataset.t=c;bt.innerHTML=`<span class="p ${c===c.toUpperCase()?"w":"b"}">${glyph(c)}</span>`;
   bt.onclick=()=>{tool=c;mark()};p.appendChild(bt)}
@@ -102,7 +106,7 @@ function buildPal(){const p=$("#pal");p.innerHTML="";for(const c of "KQRBNPkqrbn
 function mark(){document.querySelectorAll(".pal button").forEach(b=>b.classList.toggle("sel",b.dataset.t==tool))}
 /* ---------- silnik ---------- */
 const V={p:100,n:320,b:330,r:500,q:900,k:0};
-let deadline=Infinity,nodes=0;
+let deadline=Infinity,nodes=0,noQ=false;
 function evalPos(g){const bd=g.board();let s=0,mat=0;
  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const x=bd[r][f];if(x&&x.type!="k")mat+=V[x.type]}
  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const x=bd[r][f];if(!x)continue;const w=x.color=="w",rk=w?7-r:r;
@@ -117,9 +121,9 @@ function evalPos(g){const bd=g.board();let s=0,mat=0;
  return g.turn()=="w"?s:-s}
 const mvv=m=>(m.captured?1000+10*V[m.captured]-V[m.piece]/10:0)+(m.promotion?800:0)+(m.san.indexOf("+")>0?60:0);
 const order=ms=>ms.sort((a,b)=>mvv(b)-mvv(a));
-function q(g,a,b,d){const s=evalPos(g);if(s>=b)return b;if(s>a)a=s;if(d>=3)return a;
+function q(g,a,b,d){if(g.in_check()&&!g.moves().length)return-30000;const s=evalPos(g);if(s>=b)return b;if(s>a)a=s;if(d>=3)return a;
  for(const m of order(g.moves({verbose:true}).filter(m=>m.captured))){g.move(m);const v=-q(g,-b,-a,d+1);g.undo();if(v>=b)return b;if(v>a)a=v}return a}
-function nm(g,d,a,b){if(((++nodes)&127)==0&&Date.now()>deadline)throw"T";if(d<=0)return q(g,a,b,0);
+function nm(g,d,a,b){if(((++nodes)&127)==0&&Date.now()>deadline)throw"T";if(d<=0)return noQ?evalPos(g):q(g,a,b,0);
  const ms=g.moves({verbose:true});if(!ms.length)return g.in_check()?-30000-d:0;
  for(const m of order(ms)){g.move(m);const v=-nm(g,d-1,-b,-a);g.undo();if(v>=b)return b;if(v>a)a=v}return a}
 function bestMove(fen,ms){const g=new Chess(fen);deadline=Date.now()+ms;let root=order(g.moves({verbose:true})),res=null;
@@ -130,8 +134,18 @@ function scoresAt(g,root,d){return root.map(m=>{g.move(m);const v=-nm(g,d-1,-1e9
 const gauss=(r=Math.random)=>Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(2*Math.PI*r());
 function tableFor(fen,maxD,ms){const T=[],sa=d=>{const g=new Chess(fen);return scoresAt(g,g.moves({verbose:true}),d)};deadline=Infinity;T[1]=sa(1);
  for(let d=2;d<=maxD;d++){deadline=Date.now()+ms;try{T[d]=sa(d)}catch(e){if(e!=="T")throw e;break}}return T}
-function eloPick(T,elo,r){const d=elo<800?1:elo<1500?2:3,sc=T[Math.min(d,T.length-1)],sd=Math.max(0,2500-elo)*0.2;let best=null,bv=-1e9;
- for(const x of sc){const v=x.s+gauss(r)*sd;if(v>bv){bv=v;best=x}}return best.m}
+function eloPick(T,elo,r){const d=elo<1300?1:elo<1700?2:3,sc=T[Math.min(d,T.length-1)],tau=Math.max(6,(2400-elo)*0.085),pb=Math.max(0,(1500-elo)/1500)*0.25,cl=v=>Math.max(-1500,Math.min(1500,v));
+ if(r()<pb)return sc[Math.floor(r()*sc.length)].m;
+ const mx=Math.max(...sc.map(x=>cl(x.s))),w=sc.map(x=>Math.exp((cl(x.s)-mx)/tau)),tot=w.reduce((p,c)=>p+c,0);let t=r()*tot;
+ for(let i=0;i<sc.length;i++){t-=w[i];if(t<=0)return sc[i].m}return sc[sc.length-1].m}
+function naiveTable(fen){noQ=true;try{deadline=Infinity;const g=new Chess(fen);return[null,scoresAt(g,g.moves({verbose:true}),1)]}finally{noQ=false}}
+function botMove(){const fen=toFen(),res=$("#res");if(validate(fen)||ended)return;const g=new Chess(fen);
+ if(g.game_over()){res.innerHTML+=`<div class="mut">${g.in_checkmate()?"Mat – partia zakończona.":"Remis – partia zakończona."}</div>`;return}
+ const elo=+$("#elo").value;$("#busy").textContent="Bot myśli…";
+ setTimeout(()=>{try{const T=elo<900?naiveTable(fen):tableFor(fen,3,1200),m=eloPick(T,elo,mkRnd(fen+elo)),mv=g.move({from:m.from,to:m.to,promotion:m.promotion});
+  hist.push({fen,san:mv.san,from:mv.from,to:mv.to,promotion:mv.promotion,by:fen.split(" ")[1],after:g.fen()});if(g.game_over())ended=true;setFen(g.fen());clearRes();hl=[sqIdx(mv.from),sqIdx(mv.to)];draw();syncGame();
+  res.innerHTML+=`<div>Bot (~${elo} Elo): <b>${mv.san}</b></div>`+(g.game_over()?`<div class="mut">${g.in_checkmate()?"Mat – partia zakończona.":"Remis – partia zakończona."}</div>`:"")}catch(e){res.innerHTML+=`<span class="err">${e}</span>`}
+  $("#busy").textContent=""},30)}
 /* ---------- oceny ruchów ---------- */
 const LB={bril:{sym:"!!",name:"Genialny",c:"#1baca6"},great:{sym:"!",name:"Świetny",c:"#5c8bb0"},book:{sym:"📖",name:"Książkowy",c:"#a88865"},best:{sym:"★",name:"Najlepszy",c:"#81b64c"},good:{sym:"✓",name:"Dobry",c:"#95b776"},inac:{sym:"?!",name:"Niedokładność",c:"#e0b030"},mis:{sym:"?",name:"Błąd",c:"#e58f2a"},blun:{sym:"??",name:"Wielki błąd",c:"#ca3431"}};
 const chip=l=>`<span class="chip" style="background:${l.c}">${l.sym}</span><span class="cn">${l.name}</span>`;
@@ -153,14 +167,15 @@ function startDrag(e,i){const sx=e.clientX,sy=e.clientY,src=e.currentTarget,pc=s
  const up=ev=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);if(!gh)return;dragMoved=Date.now();gh.remove();
   const t=document.elementFromPoint(ev.clientX,ev.clientY),s=t&&t.closest(".sq");drop(i,s?+s.dataset.i:null)};
  addEventListener("pointermove",mv);addEventListener("pointerup",up)}
-function drop(a,b){if($("#play").checked)return playMove(a,b);if(b===null)B[a]="";else if(b!=a){B[b]=B[a];B[a]=""}clearRes();draw()}
-function playMove(a,b){draw();if(b===null||b==a)return;const fen=toFen(),err=validate(fen),res=$("#res");
+function drop(a,b){if($("#play").checked)return playMove(a,b);if(b===null)B[a]="";else if(b!=a){B[b]=B[a];B[a]=""}newGame();clearRes();draw()}
+function playMove(a,b){draw();if(b===null||b==a)return;if(ended){$("#res").innerHTML="Partia jest zakończona – kliknij <b>Analiza partii</b> albo zacznij od nowa.";return}const fen=toFen(),err=validate(fen),res=$("#res");
  if(err){res.innerHTML=`<span class="err">${err}</span>`;return}
  const o={from:sqName(a),to:sqName(b)};if(/p/i.test(B[a])&&(b>>3==7||b>>3==0))o.promotion="q";
  const g=new Chess(fen),mv=g.move(o);if(!mv){res.innerHTML=`<span class="err">To nie jest legalny ruch.</span>`;return}
+ hist.push({fen,san:mv.san,from:mv.from,to:mv.to,promotion:mv.promotion,by:fen.split(" ")[1],after:g.fen()});if(g.game_over())ended=true;syncGame();
  const mo={from:mv.from,to:mv.to,promotion:mv.promotion},bk=isBook(fen,mo),T=bk?null:tableFor(fen,3,1200),lb=bk?LB.book:label(fen,T[T.length-1],mo,0,false),bm=bk?null:bestMove(fen,1000);
  setFen(g.fen());clearRes();hl=[a,b];badges=[{i:b,...lb}];draw();
- res.innerHTML=`<h3>Twój ruch</h3><div class="mv">${mv.san}${chip(lb)}</div>`+(!bm||bm.m.from==mv.from&&bm.m.to==mv.to?"":`<div class="mut">Silnik woli: <b>${explain(fen,bm.m,0).san}</b></div>`)}
+ res.innerHTML=`<h3>Twój ruch</h3><div class="mv">${mv.san}${chip(lb)}</div>`+(!bm||bm.m.from==mv.from&&bm.m.to==mv.to?"":`<div class="mut">Silnik woli: <b>${explain(fen,bm.m,0).san}</b></div>`);if($("#bot").checked)setTimeout(botMove,350)}
 /* ---------- wyjaśnienia ---------- */
 const flipFen=f=>{const p=f.split(" ");p[1]=p[1]=="w"?"b":"w";p[3]="-";return p.join(" ")};
 const caps=f=>{const g=new Chess(f);return g.moves({verbose:true}).filter(m=>m.captured&&m.captured!="k")};
@@ -205,7 +220,7 @@ $("#check").onclick=()=>{const fen=toFen(),res=$("#res"),err=validate(fen);
    else{const b=bestMove(fen,1800);m=b.m;ex=explain(fen,m,b.score);ex.info=`<div class="mut">Ocena po ruchu: ${fmt(b.score,turn)} (głębokość ${b.depth}); + = przewaga białych</div>`}
    show(m,ex,lb,"Najlepszy ruch");done();
    if(!bk)setTimeout(()=>{try{const T=tableFor(fen,3,1500);show(m,ex,label(fen,T[T.length-1],m,0,true),"Najlepszy ruch")}catch(e){}},30)}
-  else{const T=tableFor(fen,3,1800),sc=T[T.length-1];m=eloPick(T,elo,mkRnd(fen+elo));ex=explain(fen,m,0);lb=label(fen,sc,m,0,false);
+  else{const T=tableFor(fen,3,1800),sc=T[T.length-1];m=eloPick(elo<900?naiveTable(fen):T,elo,mkRnd(fen+elo));ex=explain(fen,m,0);lb=label(fen,sc,m,0,false);
    const tb=sc.reduce((a,x)=>x.s>a.s?x:a);ex.extra=tb.m.from==m.from&&tb.m.to==m.to?"":`<div class="mut">Silnik wybrałby: <b>${sanOf(fen,tb.m)}</b></div>`;
    show(m,ex,lb,`Ruch gracza ~${elo} Elo`);done()}
  }catch(e){res.innerHTML=`<span class="err">Błąd: ${e}</span>`;done()}},40)};
@@ -215,16 +230,43 @@ for(const[ln,nm]of BL){const g=new Chess();for(const sn of ln.split(" ")){const 
 const sanOf=(fen,m)=>new Chess(fen).move({from:m.from,to:m.to,promotion:m.promotion}).san;
 const isBook=(fen,m)=>{const b=BOOK[keyOf(fen)];return !!b&&!!b[sanOf(fen,m)]};
 function mkRnd(t){let h=2166136261;for(const c of t){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return()=>{h+=0x6D2B79F5;let x=h;x=Math.imul(x^x>>>15,x|1);x^=x+Math.imul(x^x>>>7,x|61);return((x^x>>>14)>>>0)/4294967296}}
+/* ---------- partia i analiza ---------- */
+function newGame(){hist=[];ended=false;syncGame()}
+function syncGame(){$("#endg").style.display=hist.length&&!ended?"":"none";$("#anal").style.display=ended&&hist.length?"":"none"}
+$("#endg").onclick=()=>{ended=true;syncGame();$("#res").innerHTML=`Partia zakończona (${hist.length} półruchów). Kliknij <b>Analiza partii</b>.`};
+$("#anal").onclick=()=>analyze();
+const ORD=["bril","great","best","book","good","inac","mis","blun"];
+function analyze(){const res=$("#res"),out=[];let i=0;$("#anal").disabled=true;
+ const step=()=>{if(i>=hist.length){$("#anal").disabled=false;return report(out)}
+  res.innerHTML=`<h3>Analiza partii</h3><div class="mut">Liczę ruch ${i+1} z ${hist.length}…</div>`;
+  setTimeout(()=>{const h=hist[i];let lb=LB.good,loss=0,alt=null;
+   try{const mo={from:h.from,to:h.to,promotion:h.promotion};
+    if(isBook(h.fen,mo))lb=LB.book;
+    else{const T=tableFor(h.fen,2,600),sc=T[T.length-1];lb=label(h.fen,sc,mo,0,false);const top=sc.reduce((a,x)=>x.s>a.s?x:a),me=sc.find(y=>y.m.from==mo.from&&y.m.to==mo.to&&y.m.promotion==mo.promotion);
+     loss=me?top.s-me.s:0;if(loss>30)alt={from:top.m.from,to:top.m.to,san:sanOf(h.fen,top.m)}}}catch(e){}
+   out.push({h,lb,loss:Math.min(loss,1000),alt});i++;step()},15)};
+ step()}
+function report(out){AN=out;const tot={w:{},b:{}},acc={w:[],b:[]};
+ for(const o of out){const c=o.h.by,k=Object.keys(LB).find(k=>LB[k]===o.lb);tot[c][k]=(tot[c][k]||0)+1;acc[c].push(100*Math.exp(-o.loss/400))}
+ const av=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length)+"%":"–",first=out[0].h.by=="b"?1:0;
+ const rows=ORD.map(k=>`<tr><td>${chip(LB[k])}</td><td>${tot.w[k]||0}</td><td>${tot.b[k]||0}</td></tr>`).join("");
+ const mvs=out.map((o,k)=>{const n=Math.floor((k+first)/2)+1,pre=o.h.by=="w"?`${n}. `:(k==0?`${n}… `:"");return `${pre}<span class="mvr" onclick="gotoMove(${k})">${o.h.san}<span class="chip s" style="background:${o.lb.c}">${o.lb.sym}</span></span>`}).join(" ");
+ $("#res").innerHTML=`<h3>Analiza partii</h3><div class="mut">Dokładność: białe <b>${av(acc.w)}</b>, czarne <b>${av(acc.b)}</b>. Kliknij ruch, aby zobaczyć pozycję przed nim.</div><table class="at"><tr><th></th><th>Białe</th><th>Czarne</th></tr>${rows}</table><div class="mvl">${mvs}</div><div id="ainfo"></div>`}
+function gotoMove(k){const o=AN[k],h=o.h,f=sqIdx(h.from),t=sqIdx(h.to);setFen(h.fen);$("#fen").value=toFen();
+ hl=[f,t];badges=[{i:t,...o.lb}];arrows=[[f,t,"#1c7ed6"]];if(o.alt)arrows.push([sqIdx(o.alt.from),sqIdx(o.alt.to),"#e8590c"]);draw();
+ $("#ainfo").innerHTML=`<div>Zagrano: <b>${h.san}</b>${chip(o.lb)}</div>`+(o.alt?`<div>Lepszy ruch: <b>${o.alt.san}</b> (pomarańczowa strzałka), strata ok. ${(o.loss/100).toFixed(1)} piona.</div>`:"")}
 /* ---------- init ---------- */
-$("#mode").onchange=()=>{$("#eloRow").style.display=$("#mode").value=="elo"?"":"none"};
+const syncElo=()=>{$("#eloRow").style.display=($("#mode").value=="elo"||$("#bot").checked)?"":"none"};$("#mode").onchange=$("#bot").onchange=syncElo;
 for(const k in THEMES)$("#theme").add(new Option(k,k));for(const k in PSTYLES)$("#pstyle").add(new Option(k,k));
 $("#theme").onchange=$("#pstyle").onchange=draw;
 $("#elo").oninput=e=>$("#eloV").textContent=e.target.value;
-$("#turn").onchange=()=>{clearRes()};
-$("#start").onclick=()=>{setFen(START);clearRes();draw()};
-$("#clear").onclick=()=>{B=Array(64).fill("");clearRes();draw()};
+$("#turn").onchange=()=>{clearRes();draw()};$("#auto").onchange=draw;
+$("#start").onclick=()=>{setFen(START);newGame();clearRes();draw()};
+$("#clear").onclick=()=>{B=Array(64).fill("");newGame();clearRes();draw()};
 $("#flip").onclick=()=>{flip=!flip;draw()};
-$("#fen").onkeydown=e=>{if(e.key=="Enter"){if(setFen(e.target.value)){hl=[];arrows=[];badges=[];draw()}else e.target.style.outline="2px solid #c0392b"}};
+$("#fen").onkeydown=e=>{if(e.key=="Enter"){if(setFen(e.target.value)){newGame();hl=[];arrows=[];badges=[];draw()}else e.target.style.outline="2px solid #c0392b"}};
+$("#flip2").onclick=()=>{$("#auto").checked=false;flip=!flip;draw()};
+addEventListener("keydown",e=>{if((e.key=="f"||e.key=="F")&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){$("#auto").checked=false;flip=!flip;draw()}});
 setFen(START);buildPal();$("#fen").value=START;draw();
 </script>
 </body>
